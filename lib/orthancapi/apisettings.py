@@ -104,6 +104,25 @@ ORTHANC_INSTANCES = '/instances'
 ORTHANC_TOOLS_FIND = '/tools/find'
 ORTHANC_TOOLS_FIND_SECURE = '/tools/secure-find'
 ORTHANC_TOOLS_BULK_CONTENT = '/tools/bulk-content'
+ORTHANC_TOOLS_BULK_DELETE = '/tools/bulk-delete'
+
+# Administrative routes of an imaging server (contract S-11 of
+# oak-tree/medical-imaging/imaging-development-env#108; names of S-8). They answer an administrator
+# attached to the server and the Sonador web application, whatever a group policy grants.
+ORTHANC_ADMIN_ROUTE_PREFIXES = (
+	'/sonador/deletions',
+	'/sonador/deletion-submissions',
+	'/sonador/configuration',
+	'/sonador/storage',
+	'/s3',
+)
+
+
+def is_admin_route(uri):
+	'''	True for a URI under one of the administrative prefixes: the prefix itself or a path below it
+	'''
+	uri = (uri or '').split('?', 1)[0]
+	return any(uri == p or uri.startswith(p + '/') for p in ORTHANC_ADMIN_ROUTE_PREFIXES)
 
 
 # DICOMweb Endpoints

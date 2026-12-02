@@ -19,7 +19,7 @@ from guru.helpers.utils.object import pick, omit
 
 from microservices.control import server_controlurl
 
-from ....apisettings import SONADOR_USERNAME, SONADOR_USER_PK, SONADOR_USER_LABEL
+from ....apisettings import SONADOR_USERNAME, SONADOR_USER_PK, SONADOR_USER_LABEL, SONADOR_PERMS
 from ....helpers import SESSION_SALT
 from ....views.base import SonadorApiRestView
 
@@ -50,10 +50,27 @@ class PacsImagingServerAuthUserProfileView(OrthancServiceImagingServerMixin, Use
 		return form_kwargs
 
 	def user_has_perm(self, *args, **kwargs):
-		'''	Determine whether the user has access to the resource that they are attempting retrieve
+		'''	Determine whether the user has access to the resource that they are attempting retrieve.
+			The internal user reaches here only with a server credential bound to this server (the form).
 		'''
+		if self.form.user == SONADOR_USERNAME and type(self.form) is ImagingServerIntegrationAuthorizationForm:
+			return True
 		_access = self.form.server.user_has_access(self.form.user)
 		return _access
+
+	def get_data(self, *args, **kwargs):
+		'''	The profile of a user account, or of the internal user that stands for the Sonador web
+			application (FR-5 of oak-tree/medical-imaging/sonador#87)
+		'''
+		adata = super().get_data(*args, **kwargs)
+		if type(getattr(self, 'form', None)) is ImagingServerIntegrationAuthorizationForm and self.form.is_valid() \
+				and self.form.user == SONADOR_USERNAME:
+			adata['user'] = {
+				'username': SONADOR_USERNAME, 'pk': SONADOR_USER_PK, 'is_superuser': True, 'is_staff': True,
+				'groups': [], 'permissions': list(SONADOR_PERMS),
+			}
+			adata['server'] = self.getImagingServer().pk
+		return adata
 
 	def createProfileResponse(self, *args, **kwargs):
 		'''	Add authorization and validity parameters to the response

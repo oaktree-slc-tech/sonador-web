@@ -15,6 +15,7 @@ from wgtauth.services.credential_providers.base import ServiceAuthorizationReque
 from wgtauth.services.credential_providers.platform import PlatformCredentialProvider
 
 from ....apisettings import SONADOR_USERNAME
+from ... import servertoken
 from ....helpers import SESSION_SALT, ACCESS_TOKEN_MAX_AGE, \
 	API_ACCESS_SERVER_TOKEN, API_ACCESS_TOKEN_QSPARAM, API_ACCESS_APITOKEN_QSPARAM, \
 	API_REFERRER_REFERER_HEADER
@@ -28,3 +29,26 @@ class SonadorCredentialProvider(PlatformCredentialProvider):
 	system_username = SONADOR_USERNAME
 	system_apitoken = gsetting('SERVER_APITOKEN')
 	session_salt = SESSION_SALT
+
+	def decode_server_token_authdata(self, cleaned_data, tokenvalue_kw='token_value'):
+		'''	Decode the web application's server credential. A bound credential (`servertoken`) is
+			verified in full and never read as the earlier, unbound form; the form that resolved is
+			recorded in `token_payload` for the form that checks the server.
+		'''
+		svalue = (cleaned_data.get(tokenvalue_kw) or '').replace(API_ACCESS_SERVER_TOKEN, '').strip()
+		if servertoken.is_bound(svalue):
+			try:
+				server = servertoken.decode_bound(svalue, self.system_apitoken)
+			except servertoken.InvalidServerToken as err:
+				logger.error('%s: bound server credential refused: %s' % (type(self).__name__, err))
+				return cleaned_data
+			if self.system_username:
+				self.user = self.system_username
+				self.expires_in = self.auth_expires_in_servertoken
+				self.token_payload = {'server_token': servertoken.FORM_BOUND, 'server': server}
+			return cleaned_data
+
+		cleaned_data = super().decode_server_token_authdata(cleaned_data, tokenvalue_kw=tokenvalue_kw)
+		if getattr(self, 'user', None) == self.system_username and self.system_username:
+			self.token_payload = {'server_token': servertoken.FORM_UNBOUND, 'server': None}
+		return cleaned_data
