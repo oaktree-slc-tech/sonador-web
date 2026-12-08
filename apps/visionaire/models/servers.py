@@ -172,6 +172,14 @@ class PacsImagingServer(BaseServerModel):
 		# on the server must name them.
 		return user.is_active and self.user_is_attached(user)
 
+	def user_may_launch_web_applications(self, user):
+		'''	Whether the user can open the imaging server's web applications (Orthanc Explorer 2, the legacy
+			explorer) from Sonador: an active superuser attached to the server. Orthanc answers their requests
+			only for such a user (`user_has_perm`), so no one else is offered or sent to them.
+		'''
+		return bool(user and getattr(user, 'is_active', False) and getattr(user, 'is_superuser', False)
+			and self.user_is_attached(user))
+
 	def user_is_attached(self, user):
 		'''	Determine if a user policy or a group policy on the server names the user
 
@@ -282,6 +290,12 @@ class PacsImagingServer(BaseServerModel):
 		'''	URL for the Orthanc admin interface
 		'''
 		return server_controlurl(self, 'app/explorer.html')
+
+	@property
+	def url_orthanc_launch(self):
+		'''	URL of the imaging server route that opens one of its web applications for a Sonador session
+		'''
+		return server_controlurl(self, 'sonador/launch')
 
 	@property
 	def url_orthanc_explorer2(self):

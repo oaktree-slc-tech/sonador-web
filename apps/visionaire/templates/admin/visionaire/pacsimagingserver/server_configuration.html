@@ -1,0 +1,68 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls static %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static "admin/css/forms.css" %}">{% endblock %}
+
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} change-form{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+	<a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+	&rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+	&rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+	&rsaquo; <a href="{{ change_url }}">{{ server|truncatewords:"18" }}</a>
+	&rsaquo; Advanced
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+	{% if error %}
+	<p class="errornote">The server configuration could not be read: {{ error }}</p>
+	{% else %}
+	<form method="post" novalidate>
+		{% csrf_token %}
+		<div>
+		{{ formset.management_form }}
+		{% if formset.non_form_errors %}<p class="errornote">{{ formset.non_form_errors|join:" " }}</p>{% endif %}
+		{% for heading, forms in sections %}
+		<fieldset class="module aligned" aria-labelledby="settings-section-{{ forloop.counter }}-heading">
+			<h2 id="settings-section-{{ forloop.counter }}-heading" class="fieldset-heading">{{ heading }}</h2>
+			{% for form in forms %}
+			<div class="form-row{% if form.Value.errors or form.non_field_errors %} errors{% endif %} field-{{ form.instance.uid|slugify }}">
+				{{ form.Key }}
+				{% if form.non_field_errors %}{{ form.non_field_errors }}{% endif %}
+				{% if form.editable %}{{ form.Value.errors }}{% endif %}
+				<div>
+					<div class="flex-container">
+						{% if form.editable %}
+						{{ form.Value.label_tag }}
+						{{ form.Value }}
+						{% else %}
+						<label>{{ form.label }}:</label>
+						<div class="readonly">{{ form.instance.Value }}</div>
+						{% endif %}
+					</div>
+					<div class="help"{% if form.editable %} id="{{ form.Value.id_for_label }}_helptext"{% endif %}>
+						{% if form.help_text %}<div>{{ form.help_text }}</div>{% endif %}
+						{% with unit=form.unit|default:"" %}<div>Default: {{ form.instance.Default }}{% if unit %} {{ unit }}{% endif %}{% if form.instance.Minimum is not None and form.instance.Maximum is not None %} (must be between {{ form.instance.Minimum }} and {{ form.instance.Maximum }}{% if unit %} {{ unit }}{% endif %}){% elif form.instance.Minimum is not None %} (must be at least {{ form.instance.Minimum }}{% if unit %} {{ unit }}{% endif %}){% elif form.instance.Maximum is not None %} (must be at most {{ form.instance.Maximum }}{% if unit %} {{ unit }}{% endif %}){% endif %}.</div>{% endwith %}
+					</div>
+				</div>
+			</div>
+			{% endfor %}
+		</fieldset>
+		{% empty %}
+		<fieldset class="module aligned">
+			<div class="form-row"><p>The server declares no configuration values.</p></div>
+		</fieldset>
+		{% endfor %}
+		{% if formset.forms and can_change %}
+		<div class="submit-row">
+			<input type="submit" value="Save" class="default" name="_save">
+		</div>
+		{% endif %}
+		</div>
+	</form>
+	{% endif %}
+</div>
+{% endblock %}

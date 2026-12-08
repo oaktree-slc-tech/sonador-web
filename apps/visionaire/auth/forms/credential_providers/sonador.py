@@ -30,6 +30,17 @@ class SonadorCredentialProvider(PlatformCredentialProvider):
 	system_apitoken = gsetting('SERVER_APITOKEN')
 	session_salt = SESSION_SALT
 
+	def clean(self):
+		'''	The Sonador plugin forwards an `Authorization: server-token <value>` header as the key
+			`server-token` and the value. The pair is read as the header it came from.
+		'''
+		value = self.data.get('token_value') or ''
+		if self.data.get('token_key') == API_ACCESS_SERVER_TOKEN and value \
+				and API_ACCESS_SERVER_TOKEN not in value and not self.data.get('referrer_token_key'):
+			self.data = self.data.copy()
+			self.data['token_value'] = '%s %s' % (API_ACCESS_SERVER_TOKEN, value.strip())
+		return super().clean()
+
 	def decode_server_token_authdata(self, cleaned_data, tokenvalue_kw='token_value'):
 		'''	Decode the web application's server credential. A bound credential (`servertoken`) is
 			verified in full and never read as the earlier, unbound form; the form that resolved is

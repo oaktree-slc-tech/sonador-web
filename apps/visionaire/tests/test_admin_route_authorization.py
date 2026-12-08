@@ -226,6 +226,26 @@ class ServerCredentialTests(TestCase):
 			self.assertFalse((body.get('user') or {}).get('is_superuser'), token[:40])
 			self.assertNotEqual((body.get('user') or {}).get('username'), SONADOR_USERNAME)
 
+	def test_introspection_reads_the_credential_as_the_plugin_forwards_it(self):
+		'''	The plugin splits `Authorization: server-token <value>` into the key and the value
+		'''
+		import json
+		from ..auth.views.service.orthanc import PacsImagingServerAuthUserProfileView
+		def introspect(token, server=self.server):
+			key, value = token.split(' ', 1)
+			request = RequestFactory().post('/visionaire/api/pacs/%s/user/introspect/profile' % server.pk,
+				data=json.dumps({'token_key': key, 'token_value': value}), content_type='application/json')
+			response = PacsImagingServerAuthUserProfileView.as_view(cache_validation=False)(request, serverid=server.pk)
+			return response.status_code, (json.loads(response.content) if response.content else {})
+
+		status, body = introspect(self.server.sonador_auth['Authorization'])
+		self.assertEqual(status, 200)
+		self.assertEqual(body['user']['username'], SONADOR_USERNAME)
+		self.assertTrue(body['user']['is_superuser'])
+		for token in (self.other.sonador_auth['Authorization'], self.legacy(), self.tampered()):
+			status, body = introspect(token)
+			self.assertNotEqual((body.get('user') or {}).get('username'), SONADOR_USERNAME, token[:40])
+
 	def test_the_web_applications_job_and_configuration_calls_are_granted_on_its_server_only(self):
 		from ..auth.forms.orthanc import OrthancServiceAuthorizationForm
 		for method, uri in (('GET', '/sonador/deletions'), ('PUT', '/sonador/configuration/DeferredDelete.TakeoverHoldReleaseSeconds'),
