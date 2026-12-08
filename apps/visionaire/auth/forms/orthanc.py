@@ -29,6 +29,7 @@ from wgtauth import hexsigning
 from orthancapi import apisettings as orthanc_api
 
 from ...views.base import JSONFormApiView
+from ...helpers import ORTHANC_SESSION_COOKIE
 from ...helpers import SESSION_SALT, ACCESS_TOKEN_MAX_AGE, \
 	API_ACCESS_SERVER_TOKEN, API_ACCESS_TOKEN_QSPARAM, API_ACCESS_APITOKEN_QSPARAM, \
 	API_REFERRER_REFERER_HEADER
@@ -180,8 +181,10 @@ class OrthancServiceAuthorizationForm(ImagingServerFormMixin, SonadorServiceAuth
 					cleaned_data['referrer_token_value'] = rparts.get(k)
 					logger.debug('Token value in referrer URL: %s' % cleaned_data['referrer_token_value'])
 
-		# Signed session key passed as "token", add "Bearer" keyword to the token value
-		elif cleaned_data.get('token_key') == API_ACCESS_TOKEN_QSPARAM and ':' in cleaned_data.get('token_value', ''):
+		# Signed session key passed as "token" or in the imaging server's session cookie, add "Bearer"
+		# keyword to the token value
+		elif cleaned_data.get('token_key') in (API_ACCESS_TOKEN_QSPARAM, ORTHANC_SESSION_COOKIE) \
+				and ':' in cleaned_data.get('token_value', ''):
 			cleaned_data['token_value'] = '%s %s' % (OAUTH_TOKEN_TYPE_BEARER, cleaned_data.get('token_value', ''))
 
 		# Parse authentication data

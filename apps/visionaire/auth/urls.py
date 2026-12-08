@@ -69,14 +69,15 @@ urlpatterns_service_auth = [
 				request_header_accesstoken=API_ACCESS_APITOKEN_QSPARAM)(
 			OrthancResourceAclIntrospectionView.as_view()), name='resource-orthanc-acl'),
 	
-	# Orthanc explorer (classic) and admin (OE2)
+	# Orthanc explorer (classic) and admin (OE2). The imaging server's launch route keeps the session token
+	# in a cookie and opens the page named by "next".
 	re_path(r'^orthanc/(?P<serverid>\w+)/explorer/?$',
 		login_required(
-			OrthancSecureUriRedirectView.as_view(server_url_attr='url_admin', token_payload={ 'orthanc-resource': 'oe' })),
+			OrthancSecureUriRedirectView.as_view(server_url_attr='url_orthanc_launch', querystring_attrs={ 'next': 'app/explorer.html' })),
 			name='orthanc-explorer-redirect'),
 	re_path(r'^orthanc/(?P<serverid>\w+)/admin/?$',
 		login_required(
-			OrthancSecureUriRedirectView.as_view(server_url_attr='url_orthanc_explorer2', token_payload={ 'orthanc-resource': 'oe2' })),
+			OrthancSecureUriRedirectView.as_view(server_url_attr='url_orthanc_launch', querystring_attrs={ 'next': 'ui/app/' })),
 			name='orthanc-admin-redirect'),
 ]
 

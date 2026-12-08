@@ -79,6 +79,10 @@ class OrthancSecureUriRedirectView(RedirectView):
 		except self.model.DoesNotExist as err:
 			return guru_page_not_found(self.request, err)
 
+		# Only a user the server's web applications answer is sent to them
+		if not self.server.user_may_launch_web_applications(self.request.user):
+			return guru_permission_denied(self.request)
+
 		return super(OrthancSecureUriRedirectView, self).get(*args, **kwargs)
 
 	def get_redirect_url(self, *args, **kwargs):
