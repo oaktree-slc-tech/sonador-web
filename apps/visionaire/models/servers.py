@@ -172,6 +172,14 @@ class PacsImagingServer(BaseServerModel):
 		# on the server must name them.
 		return user.is_active and self.user_is_attached(user)
 
+	def user_may_launch_web_applications(self, user):
+		'''	Whether the user can open the imaging server's web applications (Orthanc Explorer 2, the legacy
+			explorer) from Sonador: an active superuser attached to the server. Orthanc answers their requests
+			only for such a user (`user_has_perm`), so no one else is offered or sent to them.
+		'''
+		return bool(user and getattr(user, 'is_active', False) and getattr(user, 'is_superuser', False)
+			and self.user_is_attached(user))
+
 	def user_is_attached(self, user):
 		'''	Determine if a user policy or a group policy on the server names the user
 
@@ -179,6 +187,20 @@ class PacsImagingServer(BaseServerModel):
 		'''
 		return self.user_authorizations.filter(user=user).exists() \
 			or self.group_authorizations.filter(group__user=user).exists()
+
+	def bulk_delete_grant(self, user):
+		'''	Bulk delete for a user account that is not an attached superuser: granted by the Delete
+			permission on the whole server, which only a policy with the wildcard resource gives. The
+			grant's validity is the shortest duration among the policies that give it, as for any other
+			policy-derived grant.
+
+			@returns (granted, duration)
+		'''
+		durations = [auth.duration for auth in self.group_authorizations.filter(
+			group__user=user, resource=orthanc_api.WILDCARD, remove=True)]
+		if not durations:
+			return False, None
+		return True, min(durations)
 
 	def user_has_perm(self, user, resource, orthanc_id, method, level, dicom_uid=None, action=None):
 		'''	Determine if the provided user has the needed permissions to perform the requested action.
@@ -191,6 +213,17 @@ class PacsImagingServer(BaseServerModel):
 		# Superusers hold every permission on the servers they are attached to
 		if user.is_superuser and attached:
 			return True, None
+
+		# Administrative routes answer attached superusers (above) and the web application (granted
+		# before this method is called), and no one else: no group policy can grant them
+		if orthanc_api.is_admin_route(resource):
+			return False, None
+
+		# Bulk delete names resources in its body, which the decision does not see: it needs the
+		# Delete permission on the whole server (decision on oak-tree/medical-imaging/imaging-development-env#106,
+		# note 51606), and no grant on a single resource is enough
+		if (resource or '').split('?', 1)[0] == orthanc_api.ORTHANC_TOOLS_BULK_DELETE:
+			return self.bulk_delete_grant(user)
 
 		# Attached staff manage the display attributes of any group whose policy enables them, member or not
 		if level == orthanc_api.ORTHANC_RESOURCE_GROUP and attached and self.staff_curates_display_attrs(user) \
@@ -259,6 +292,12 @@ class PacsImagingServer(BaseServerModel):
 		return server_controlurl(self, 'app/explorer.html')
 
 	@property
+	def url_orthanc_launch(self):
+		'''	URL of the imaging server route that opens one of its web applications for a Sonador session
+		'''
+		return server_controlurl(self, 'sonador/launch')
+
+	@property
 	def url_orthanc_explorer2(self):
 		'''	URL for the Orthanc explorer admin interface
 		'''
@@ -288,11 +327,11 @@ class PacsImagingServer(BaseServerModel):
 
 	@property
 	def sonador_auth(self):
-		return {
-			'Authorization': '%s %s' % (
-				API_ACCESS_SERVER_TOKEN, signing.dumps(
-					server_encrypt_data(gsetting('SERVER_APITOKEN')).decode('utf-8'))),
-		}
+		'''	The web application's credential for calls to this imaging server, bound to it
+			(`auth.servertoken`)
+		'''
+		from ..auth.servertoken import bound_server_token
+		return {'Authorization': bound_server_token(self.pk)}
 
 	def __str__(self, *args, **kwargs):
 		return '%s: %s (%s:%s)' % (self.pk, self.name, self.hostname, self.port)

@@ -1,0 +1,6 @@
+{% extends "admin/change_form.html" %}
+
+{% block object-tools-items %}
+	{% if server_configuration_url %}<li><a href="{{ server_configuration_url }}">Advanced</a></li>{% endif %}
+	{{ block.super }}
+{% endblock %}

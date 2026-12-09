@@ -29,14 +29,17 @@ from wgtauth import hexsigning
 from orthancapi import apisettings as orthanc_api
 
 from ...views.base import JSONFormApiView
+from ...helpers import ORTHANC_SESSION_COOKIE
 from ...helpers import SESSION_SALT, ACCESS_TOKEN_MAX_AGE, \
 	API_ACCESS_SERVER_TOKEN, API_ACCESS_TOKEN_QSPARAM, API_ACCESS_APITOKEN_QSPARAM, \
 	API_REFERRER_REFERER_HEADER
 from ...models import PacsImagingServer
+from ...apisettings import SONADOR_USERNAME
 
 from .base import ServiceAuthorizationRequest, SonadorServiceAuthorizationBaseForm
 
 from .credential_providers.sonador import SonadorCredentialProvider
+from .. import servertoken
 from .credential_providers.staticfile import SonadorStaticFileCredentialProvider
 from .credential_providers.cache import SonadorTokenCacheCredentialProvider
 from .credential_providers.remote import SonadorRemoteCredentialProvider
@@ -68,12 +71,18 @@ class ImagingServerIntegrationAuthorizationForm(ImagingServerFormMixin, Integrat
 		super().__init__(*args, **omit(kwargs, ('server',)))
 
 	def clean(self, *args, **kwargs):
-		'''	Ensure that the user has access to the server before authorizing the request
+		'''	Ensure that the user has access to the server before authorizing the request. The web
+			application is recognized only by a server credential bound to this imaging server.
 		'''
 		cleaned_data = super().clean(*args, *kwargs)
 
 		if not getattr(self, 'user', None):
 			raise forms.ValidationError('Unable to retrieve valid user instance for token')
+		if isinstance(self.user, str):
+			if self.user != SONADOR_USERNAME or servertoken.server_token_form(self) != (servertoken.FORM_BOUND, str(self.server.pk)):
+				self.user = None
+				raise forms.ValidationError('A server credential is accepted here only when it is bound to this imaging server')
+			return cleaned_data
 		if getattr(self, 'user', None) and self.user.pk and not self.server.user_has_access(self.user):
 			raise forms.ValidationError('User "%s" does not have permission to access data server "%s"' % (
 					self.user, self.server.pk
@@ -172,12 +181,22 @@ class OrthancServiceAuthorizationForm(ImagingServerFormMixin, SonadorServiceAuth
 					cleaned_data['referrer_token_value'] = rparts.get(k)
 					logger.debug('Token value in referrer URL: %s' % cleaned_data['referrer_token_value'])
 
-		# Signed session key passed as "token", add "Bearer" keyword to the token value
-		elif cleaned_data.get('token_key') == API_ACCESS_TOKEN_QSPARAM and ':' in cleaned_data.get('token_value', ''):
+		# Signed session key passed as "token" or in the imaging server's session cookie, add "Bearer"
+		# keyword to the token value
+		elif cleaned_data.get('token_key') in (API_ACCESS_TOKEN_QSPARAM, ORTHANC_SESSION_COOKIE) \
+				and ':' in cleaned_data.get('token_value', ''):
 			cleaned_data['token_value'] = '%s %s' % (OAUTH_TOKEN_TYPE_BEARER, cleaned_data.get('token_value', ''))
 
 		# Parse authentication data
 		cleaned_data = self.clean_authdata(cleaned_data)
+
+		# A bound server credential names its imaging server; the earlier, unbound form is accepted
+		# here for compatibility
+		_server_token = servertoken.server_token_form(self)
+		if _server_token and _server_token[0] == servertoken.FORM_BOUND and _server_token[1] != str(self.server.pk):
+			self.user = None
+			raise forms.ValidationError('The server credential is bound to another imaging server')
+
 		cleaned_data = self.clean_auth_request(cleaned_data)
 		
 		return cleaned_data

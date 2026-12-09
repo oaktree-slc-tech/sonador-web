@@ -73,7 +73,14 @@ class OrthancServiceAuthorizationView(OrthancServiceImagingServerMixin, SonadorS
 		# `action` MUST be part of the cache key: it can change the auth decision for the
 		# SAME resource (a comment write vs. a plain modify), so omitting it would let a
 		# grant for one action be replayed for another (cache poisoning).
-		_components = self.auth_response_cache_sep.join(str(_c) for _c in (orthanc_id, level, method, resource, action) if _c)
+		#
+		# The imaging server is part of the key as well: the same credential and request can
+		# be granted on one server and refused on another (a server-bound credential, a policy
+		# on one server only), and a cache hit returns before the form checks either. The
+		# versioned marker keeps entries written under the earlier key scheme from matching.
+		_components = self.auth_response_cache_sep.join(
+			['v2', 'server=%s' % self.cache_server_identity(**kwargs)]
+			+ [str(_c) for _c in (orthanc_id, level, method, resource, action) if _c])
 
 		# Generate hash key
 		return self.auth_response_cache_key_template % (
@@ -82,6 +89,14 @@ class OrthancServiceAuthorizationView(OrthancServiceImagingServerMixin, SonadorS
 				form_data.get('token_value') or create_token())).encode(self.auth_response_encoding),
 			self.auth_response_cache_prefix.encode(self.auth_response_encoding),
 			_components.encode(self.auth_response_encoding))
+
+	def cache_server_identity(self, **kwargs):
+		'''	The primary key of the imaging server the request is for
+		'''
+		server = getattr(getattr(self, 'form', None), 'server', None)
+		if server is None:
+			server = self.getImagingServer(**kwargs)
+		return server.pk
 
 	def cache_audit_context_digest(self, cache_key):
 		'''	Derive the cache digest of the audit context that accompanies a cached
