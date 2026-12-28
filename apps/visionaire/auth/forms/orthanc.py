@@ -238,6 +238,13 @@ class OrthancServiceAuthorizationForm(ImagingServerFormMixin, SonadorServiceAuth
 		# plugin as a UID or a URL. Transforming system requests requries looking at both fields.
 		_resource = resource or uri or ''
 
+		# The hidden series of a DICOMweb study (orthanc-sonador#72): the exact endpoint, from the path
+		# alone, before the checks below which also read the query. The decision gets the path too.
+		_path = _resource.split('?', 1)[0].rstrip('/')
+		if _hidden_series := orthanc_api.ORTHANC_DICOMWEB_HIDDEN_SERIES_REGEX.fullmatch(_path):
+			cleaned_data.update((_f, _path) for _f in ('resource', 'uri') if cleaned_data.get(_f))
+			return self._clean_dcmweb_resource_level(cleaned_data, _hidden_series)
+
 		# Check for DICOMweb worklist request
 		if orthanc_api.ORTHANC_DICOMWEB in _resource and orthanc_api.ORTHANC_RESOURCE_WORKLIST in _resource:
 
