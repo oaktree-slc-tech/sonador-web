@@ -194,6 +194,15 @@ ORTHANC_DICOMWEB_MANAGE_REGEX = re.compile(
 # the management route itself and never a longer sub-route which merely begins with it.
 ORTHANC_MANAGEMENT_PATH_REGEX = re.compile(r'/manage(?:[/?]|$)')
 
+# Hidden series of a study: {root}/studies/{uid}/hidden-series, the series an open deletion job
+# hides (oak-tree/medical-imaging/orthanc-sonador#72). The plugin registers it under its DICOMweb
+# root, the default or `SonadorDicomWebRoot` ("/sonador/dicom-web/"), and the authorization plugin
+# forwards that path unclassified as "system", unnormalized. Matched in full against the path alone,
+# so a query never decides and a longer sub-route is never taken for it.
+ORTHANC_DICOMWEB_SONADOR = '/sonador%s' % ORTHANC_DICOMWEB
+ORTHANC_DICOMWEB_HIDDEN_SERIES_REGEX = re.compile(r'(?:%s)/(?P<resource_type>studies)/%s/hidden-series' % (
+	'|'.join(re.escape(_root) for _root in (ORTHANC_DICOMWEB, ORTHANC_DICOMWEB_SONADOR)), ORTHANC_DICOMWEB_RESOURCE_REGEX_STR))
+
 ORTHANC_DICOMWEB_DISTORTION_FILTER_REGEX = re.compile(
 	r'%s/groups/(?P<group_uid>\d+)/distortion-filter/(?P<uid>(?:\d+\.)*\d+)' % ORTHANC_DICOMWEB)
 
