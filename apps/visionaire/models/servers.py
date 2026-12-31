@@ -207,6 +207,10 @@ class PacsImagingServer(BaseServerModel):
 
 			@returns bool: True if the user has the permission, False otherwise
 		'''
+		# Inactive users hold no permissions, whatever their role or group membership
+		if not user.is_active:
+			return False, None
+
 		# Superusers and staff hold their extra permissions only on the servers they are attached to
 		attached = (user.is_superuser or user.is_staff) and self.user_is_attached(user)
 

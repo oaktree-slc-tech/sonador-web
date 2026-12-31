@@ -79,9 +79,11 @@ def bearertoken_api_request_authentication(request, vargs, vkwargs):
 			'token_value': request.headers.get(HTTP_AUTHORIZATION_HEADER) or ''
 		}, cache_validation=False)
 
-		# Introspect token to retrieve user
+		# Introspect token to retrieve user. Only an account is returned: the internal service is
+		# identified by name and a static asset by an anonymous user, and neither may use these routes.
 		if _auth_form.is_valid():
-			return getattr(_auth_form, 'user', None)
+			_user = getattr(_auth_form, 'user', None)
+			return _user if isinstance(_user, auth.get_user_model()) else None
 
 	return None
 
@@ -180,7 +182,8 @@ def orthancserver_basicauth(required_permission,
 			# a service account acting for the server; the user it asks about is authorized separately.
 			if getattr(request, 'user', None):
 
-				try: upass = ((request.user.is_superuser and request.user.is_active) or server.user_has_access(request.user)) \
+				try: upass = request.user.is_active \
+					and (request.user.is_superuser or server.user_has_access(request.user)) \
 					and check_userperms(request.user)
 				except ObjectDoesNotExist as err:
 					return guru_page_not_found(required_permission, err)
@@ -199,6 +202,14 @@ def orthancserver_basicauth(required_permission,
 
 
 # Permission functions
+
+def api_permission_active_superuser(user, request, vargs, vkwargs):
+	'''	Permission helper for api_request which allows access to active superusers only.
+
+		@returns bool: True if the user is authenticated, active, and a superuser. False otherwise.
+	'''
+	return bool(user and user.is_authenticated and user.is_active and user.is_superuser)
+
 
 def api_permission_user_identity(user, request, vargs, vkwargs,
 		user_url_param='objectid', user_url_type=int):
