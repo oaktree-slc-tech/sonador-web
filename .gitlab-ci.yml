@@ -53,9 +53,8 @@ test:
   services:
   - name: postgres:16
     alias: sonador-db
-  # docker.io/library/minio does not exist; the official image is minio/minio and
-  # needs an explicit server command to start.
-  - name: minio/minio:latest
+  # Silo is an S3-compatible MinIO fork. minio/minio can no longer be pulled from Docker Hub.
+  - name: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
     alias: object-storage
     command: ["server", "/data"]
 
