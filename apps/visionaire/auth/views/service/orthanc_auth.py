@@ -28,6 +28,28 @@ from .base import SonadorServiceAuthorizationBaseView, OrthancServiceImagingServ
 logger = logging.getLogger(__name__)
 
 
+# Cached decisions carry this generation in their key. It is replaced when an account is deactivated
+# or deleted, so a grant made while the account was active is not served again. A random value rather
+# than a counter: if the cache drops it, the next value cannot match keys written before.
+AUTH_RESPONSE_GENERATION_KEY = 'orthanc-acl-generation'
+
+
+def auth_response_generation():
+	'''	The current generation of cached authorization decisions
+	'''
+	generation = cache.get(AUTH_RESPONSE_GENERATION_KEY)
+	if generation is None:
+		cache.add(AUTH_RESPONSE_GENERATION_KEY, create_token(), timeout=None)
+		generation = cache.get(AUTH_RESPONSE_GENERATION_KEY)
+	return generation or ''
+
+
+def advance_auth_response_generation():
+	'''	Retire every cached authorization decision
+	'''
+	cache.set(AUTH_RESPONSE_GENERATION_KEY, create_token(), timeout=None)
+
+
 class OrthancServiceAuthorizationView(OrthancServiceImagingServerMixin, SonadorServiceAuthorizationBaseView):
 	'''	API view which can be used to process authorization requests from Orthanc
 	'''
@@ -77,9 +99,10 @@ class OrthancServiceAuthorizationView(OrthancServiceImagingServerMixin, SonadorS
 		# The imaging server is part of the key as well: the same credential and request can
 		# be granted on one server and refused on another (a server-bound credential, a policy
 		# on one server only), and a cache hit returns before the form checks either. The
-		# versioned marker keeps entries written under the earlier key scheme from matching.
+		# versioned marker keeps entries written under the earlier key scheme from matching, and the
+		# generation retires every entry when an account is deactivated or deleted.
 		_components = self.auth_response_cache_sep.join(
-			['v2', 'server=%s' % self.cache_server_identity(**kwargs)]
+			['v2', 'server=%s' % self.cache_server_identity(**kwargs), 'gen=%s' % self.cache_generation()]
 			+ [str(_c) for _c in (orthanc_id, level, method, resource, action) if _c])
 
 		# Generate hash key
@@ -89,6 +112,14 @@ class OrthancServiceAuthorizationView(OrthancServiceImagingServerMixin, SonadorS
 				form_data.get('token_value') or create_token())).encode(self.auth_response_encoding),
 			self.auth_response_cache_prefix.encode(self.auth_response_encoding),
 			_components.encode(self.auth_response_encoding))
+
+	def cache_generation(self):
+		'''	The generation of the cached decisions, read once per request before the decision is looked
+			up or made. A decision is looked up and stored under the generation it was made in.
+		'''
+		if getattr(self, '_auth_response_generation', None) is None:
+			self._auth_response_generation = auth_response_generation()
+		return self._auth_response_generation
 
 	def cache_server_identity(self, **kwargs):
 		'''	The primary key of the imaging server the request is for
@@ -230,7 +261,8 @@ class OrthancServiceAuthorizationView(OrthancServiceImagingServerMixin, SonadorS
 	def cache_set_authorization_response(self, authorization_response, *args, **kwargs):
 		'''	Cache an authorization response from the system cache
 		'''
-		if authorization_response.get('granted'):
+		# Decisions made while the generation changed are not stored: they may predate the change
+		if authorization_response.get('granted') and self.cache_generation() == auth_response_generation():
 
 			_cache_key = self.cache_auth_response_key(*args, form_data=self.form.cleaned_data, **kwargs)
 			_cache_key_digest = blake3(_cache_key).hexdigest()
@@ -366,7 +398,8 @@ class OrthancServiceAuthorizationView(OrthancServiceImagingServerMixin, SonadorS
 
 		# Retrieve cached response
 		if gsetting('CACHE_ENABLED'):
-			
+
+			self.cache_generation()
 			_cache_key, _auth_response = self.cache_get_authorization_response(request, *args, **kwargs)
 			if _auth_response:
 

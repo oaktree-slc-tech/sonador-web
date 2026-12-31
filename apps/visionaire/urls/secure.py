@@ -41,7 +41,8 @@ from ..auth.views.acl import PacsImagingServerGroupAuthorizationManagementView, 
 from ..auth.views.service.integrations import DataServiceAuthorizationView
 from ..auth.views.service.oauth import SonadorDataServiceOpenIDLoginRedirectView, SonadorDataServiceOpenIDLoginCallbackView, \
 	SonadorDataServiceOpenIDTokenAuthorizationView
-from ..auth.helpers import api_permission_user_readonly_admin_modify, api_permission_imageserver_user_readonly_admin_modify, \
+from ..auth.helpers import api_permission_active_superuser, \
+	api_permission_user_readonly_admin_modify, api_permission_imageserver_user_readonly_admin_modify, \
 	api_permission_imageserver_user_has_access, bearertoken_api_request_authentication, api_permission_group_member
 
 
@@ -340,7 +341,7 @@ urlpatterns_api = [
 
 	# Admin (System) Credentials Management: API token
 	re_path(r'^user/(?P<userid>[0-9]+)/cred/token/?$',			# Admin Credentials Management: access token
-		api_request(lambda user, request, vargs, vkwargs: user.is_authenticated,
+		api_request(api_permission_active_superuser,
 				api_request_authentication=bearertoken_api_request_authentication,
 				apiaccess_token_model=sonador_cred.SonadorApiAccessToken,
 				allowed_http_methods_url_signature=('GET', 'OPTIONS', 'POST', 'PUT', 'DELETE'),
@@ -352,7 +353,7 @@ urlpatterns_api = [
 
 	# Admin (System) Credentials Management: access ID/secret
 	re_path(r'^user/(?P<userid>[0-9]+)/cred/access/?$',
-		api_request(lambda user, request, vargs, vkwargs: user.is_authenticated,
+		api_request(api_permission_active_superuser,
 				api_request_authentication=bearertoken_api_request_authentication,
 				apiaccess_token_model=sonador_cred.SonadorApiAccessToken,
 				allowed_http_methods_url_signature=('GET', 'OPTIONS', 'POST'),
@@ -362,7 +363,7 @@ urlpatterns_api = [
 				model=sonador_cred.SonadorApiAccess, modelform=SonadorApiAccessCredentialForm)),
 		name='admin-cred-management-access-secret'),
 	re_path(r'^user/(?P<userid>[0-9]+)/cred/access/(?P<objectid>[a-zA-Z0-9]+)/?$',
-		api_request(lambda user, request, vargs, vkwargs: user.is_authenticated,
+		api_request(api_permission_active_superuser,
 				api_request_authentication=bearertoken_api_request_authentication,
 				apiaccess_token_model=sonador_cred.SonadorApiAccessToken,
 				allowed_http_methods_token_access=('GET', 'PATCH', 'PUT', 'DELETE'),

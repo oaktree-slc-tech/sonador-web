@@ -2,7 +2,9 @@
 '''
 import logging
 
-from django.db.models.signals import pre_save, pre_delete
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 
 from django.contrib.sites.models import Site
 
@@ -56,9 +58,44 @@ def clear_site_lookups(sender, instance, *args, **kwargs):
 
 
 
+def user_deactivating(sender, instance, using=None, update_fields=None, **kwargs):
+	'''	Note whether this save deactivates an active account. The stored state is read before the write
+		replaces it, on the database the save is written to.
+	'''
+	instance._retire_cached_decisions = instance.pk is not None and not instance.is_active \
+		and (update_fields is None or 'is_active' in update_fields) \
+		and sender._default_manager.using(using).filter(pk=instance.pk, is_active=True).exists()
+
+
+def user_deactivated(sender, instance, using=None, **kwargs):
+	'''	Retire cached Orthanc authorization decisions once the deactivation is written and committed
+	'''
+	if instance.__dict__.pop('_retire_cached_decisions', False):
+		retire_cached_decisions(using)
+
+
+def user_deleted(sender, instance, using=None, **kwargs):
+	'''	Retire cached Orthanc authorization decisions once the deletion is committed
+	'''
+	retire_cached_decisions(using)
+
+
+def retire_cached_decisions(using):
+	'''	Replace the generation of cached decisions after the current transaction commits, or at once
+		under autocommit. Nothing is replaced if the transaction rolls back.
+	'''
+	from .auth.views.service.orthanc_auth import advance_auth_response_generation
+	transaction.on_commit(advance_auth_response_generation, using=using)
+
+
 # Connect signals for processing
 pre_save.connect(oauth_provider_pre_save, sender=SocialAppProvider)
 
 # Saving or deleting the subclass does not signal `Site`, whose own receivers clear the cache
 pre_save.connect(clear_site_lookups, sender=SonadorSite)
 pre_delete.connect(clear_site_lookups, sender=SonadorSite)
+
+# A credential does not outlive its account, including a decision cached while the account was active
+pre_save.connect(user_deactivating, sender=get_user_model())
+post_save.connect(user_deactivated, sender=get_user_model())
+post_delete.connect(user_deleted, sender=get_user_model())
