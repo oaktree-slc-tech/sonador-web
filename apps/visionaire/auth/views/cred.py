@@ -2,6 +2,7 @@
 '''
 import logging
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 
 from guru import apisettings as gapicodes
 from guru.helpers.utils.object import pick
@@ -17,6 +18,7 @@ from ...admin.auth import SonadorApiAccess, SonadorApiAccessToken
 from ...audit import apisettings as audit_api
 from ...audit.events import best_effort_audit
 from ...views.base import SonadorApiObjectMixin
+from ..helpers import api_permission_active_superuser
 
 logger = logging.getLogger(__name__)
 
@@ -265,10 +267,21 @@ class SonadorUserTokenManagementView(GuruApiObjectUpdateMixin, SonadorUserCreden
 
 class SonadorAdminUserCredentialsManagementMixin(object):
 	'''	Mixin class which provides a getUser method which retrieves the user from a URL 
-		parameter rather than from the request. 
+		parameter rather than from the request.
+
+		The views act on the account named in the URL, including the caller's own, so they refuse
+		every caller who is not an active superuser, whatever permission is configured for the route.
 	'''
 	user_model = get_user_model()
 	request_user_fieldname = 'userid'
+
+	def dispatch(self, request, *args, **kwargs):
+		'''	Refuse callers who are not active superusers
+		'''
+		if not api_permission_active_superuser(getattr(request, 'user', None), request, args, kwargs):
+			raise PermissionDenied('Managing credentials through these routes requires an active superuser.')
+
+		return super().dispatch(request, *args, **kwargs)
 
 	def getUser(self, *args, **kwargs):
 		'''	Retrieve user instance

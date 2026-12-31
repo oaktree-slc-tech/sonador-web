@@ -178,6 +178,10 @@ class PacsImagingServer(BaseServerModel):
 
 			@returns bool: True if the user has the permission, False otherwise
 		'''
+		# Inactive users hold no permissions, whatever their role or group membership
+		if not user.is_active:
+			return False, None
+
 		# Administrative or superuser
 		if user.is_superuser:
 			return True, None
