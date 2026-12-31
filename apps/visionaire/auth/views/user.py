@@ -1,6 +1,8 @@
-import json, logging
+import datetime, json, logging
 
 from django import forms
+from django.db.models import Value
+from django.db.models.functions import Coalesce
 from django.forms.models import model_to_dict
 
 from django.contrib.auth import get_user_model
@@ -152,6 +154,20 @@ class UserFilterBaseForm(GuruFilterForm):
 	email = forms.CharField(max_length=2048, required=False)
 
 
+class UserManagementFilterForm(UserFilterBaseForm):
+	'''	Filter form for the user management view. A missing last login is ordered as midnight UTC on
+		1 January 1970, using the annotation added by the view.
+	'''
+	order_by_exclude = ('password',)
+	order_by_transforms = { 'last_login': 'last_login_order' }
+
+	def clean_order_by(self):
+		'''	Order by primary key after any requested order, so that users which share a value keep
+			the same relative order while the values are unchanged.
+		'''
+		return [*self.cleaned_data['order_by'], 'pk']
+
+
 class UserApiMixin:
 	'''	Mixin class which provides methods for working with user models and for obfuscating
 		sensitive fields.
@@ -178,11 +194,21 @@ class UserManagementView(GuruQueryParamFilterFormMixin, UserApiMixin, SonadorApi
 	'''
 	model = get_user_model()
 	modelform = UserCreationForm
-	filterform = UserFilterBaseForm
+	filterform = UserManagementFilterForm
 
 	def __init__(self, *args, **kwargs):
 		self.initFilterForm()
 		super().__init__(*args, **kwargs)
+
+	def getFilterFormParams(self, request=None, vargs=None, vkwargs=None):
+		'''	Add the value used to order users by their last login. A missing login is replaced by
+			midnight UTC on 1 January 1970, before any login recorded by the application.
+		'''
+		fparams = super().getFilterFormParams(request=request, vargs=vargs, vkwargs=vkwargs)
+		fparams['filtermodel'] = self.getObjectManager(request=request, vargs=vargs, vkwargs=vkwargs).annotate(
+			last_login_order=Coalesce('last_login', Value(datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc))))
+
+		return fparams
 
 
 class UserRestView(UserApiMixin, SonadorApiRestView):

@@ -301,7 +301,7 @@ urlpatterns_api = [
 
 
 	# User Management API
-	path("user", api_request(lambda user, request, vargs, vkwargs: user.is_authenticated and user.is_superuser,
+	re_path(r'^user/?$', api_request(lambda user, request, vargs, vkwargs: user.is_authenticated and user.is_superuser,
 				api_request_authentication=bearertoken_api_request_authentication,
 				apiaccess_token_model=ApiAccessToken,
 				allowed_http_methods_token_access=("GET", "POST",),
@@ -309,7 +309,7 @@ urlpatterns_api = [
 			UserManagementView.as_view(include_groups=True, include_permissions=True)),
 		name="admin-user-management",
 	),
-	path("user/<int:objectid>",
+	re_path(r'^user/(?P<objectid>[0-9]+)/?$',
 		api_request(lambda user, request, vargs, vkwargs: user.is_authenticated and user.is_superuser,
 				api_request_authentication=bearertoken_api_request_authentication,
 				apiaccess_token_model=ApiAccessToken,
